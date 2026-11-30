@@ -53,7 +53,6 @@ def compute_hierarchical_final_prediction(pred):
     Returns:
         str: Final prediction class name ('A', 'AB', 'B1', 'B2', 'B3', or 'TC')
     """
-    
     # Check level 1 (As, Bs, TC)
     if pred[2] > max(pred[0], pred[1]):  # TC > As,Bs
         return 'TC'
@@ -68,10 +67,17 @@ def compute_hierarchical_final_prediction(pred):
         # B1: (1-x1)(1-x2)
         # B2: (1-x1)x2
         # B3: x1x2
-        x1, x2 = pred[5], pred[6]
-        b1_prob = (1-x1)*(1-x2)
-        b2_prob = (1-x1)*x2
-        b3_prob = x1*x2
+        if len(pred) == 7:
+            x1, x2 = pred[5], pred[6]
+            b1_prob = (1-x1)*(1-x2)
+            b2_prob = (1-x1)*x2
+            b3_prob = x1*x2
+        elif len(pred) == 8:
+            b1_prob = pred[5]
+            b2_prob = pred[6]
+            b3_prob = pred[7]
+        else:
+            raise ValueError(f"Invalid number of predictions: {len(pred)}")
         b_probs = [b1_prob, b2_prob, b3_prob]
         b_idx = np.argmax(b_probs)
         return f'B{b_idx+1}'
