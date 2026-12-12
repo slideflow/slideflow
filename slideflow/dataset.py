@@ -4454,8 +4454,9 @@ class Dataset:
         if len(tfrecords):
             with mp.Pool(sf.util.num_cpu(),
                          initializer=sf.util.set_ignore_sigint) as pool:
-                img_formats = []
-                mapped = pool.imap_unordered(
+                img_formats = {}
+                # Keep the order, to match each format to its tfrecord.
+                mapped = pool.imap(
                     sf.io.detect_tfrecord_format,
                     tfrecords
                 )
@@ -4465,19 +4466,19 @@ class Dataset:
                         description="Verifying tfrecord formats...",
                         transient=True
                     )
-                for *_, fmt in mapped:
+                for (*_, fmt), tfr in zip(mapped, tfrecords):
                     if fmt is not None:
-                        img_formats += [fmt]
-                if len(set(img_formats)) > 1:
+                        img_formats[tfr] = fmt
+                if len(set(img_formats.values())) > 1:
                     log_msg = "Mismatched TFRecord image formats:\n"
-                    for tfr, fmt in zip(tfrecords, img_formats):
+                    for tfr, fmt in img_formats.items():
                         log_msg += f"{tfr}: {fmt}\n"
                     log.error(log_msg)
                     raise errors.MismatchedImageFormatsError(
                         "Mismatched TFRecord image formats detected"
                     )
                 if len(img_formats):
-                    return img_formats[0]
+                    return next(iter(img_formats.values()))
                 else:
                     return None
         else:

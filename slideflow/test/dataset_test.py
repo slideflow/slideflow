@@ -1,7 +1,10 @@
 import logging
+import os
 import random
 import shutil
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import pandas as pd
 import slideflow as sf
@@ -22,6 +25,29 @@ class TestDataset(unittest.TestCase):
         sf.setLoggingLevel(cls._orig_logging_level)  # type: ignore
         if cls.PROJECT is not None:  # type: ignore
             shutil.rmtree(cls.PROJECT.root)  # type: ignore
+
+    def test_mismatched_image_formats_error(self):
+        """Every non-empty tfrecord is listed with its own format."""
+        headers = {'jpeg': b'\xff\xd8\xff\xe0\x00\x10JFIF', 'png': b'\x89PNG\r\n\x1a\n'}
+        with tempfile.TemporaryDirectory() as path:
+            tfrecords = []
+            expected = []
+            for i in range(12):
+                tfr = os.path.join(path, f'slide{i}.tfrecords')
+                tfrecords.append(tfr)
+                writer = sf.io.TFRecordWriter(tfr)
+                if i % 4:
+                    fmt = 'jpeg' if i % 2 else 'png'
+                    expected.append(f'{tfr}: {fmt}')
+                    writer.write(sf.io.serialized_record(b'slide', headers[fmt]))
+                writer.close()
+            dataset = self.PROJECT.dataset()
+            with patch.object(dataset, 'tfrecords', return_value=tfrecords), \
+                 patch.object(sf.log, 'error') as error:
+                with self.assertRaises(sf.errors.MismatchedImageFormatsError):
+                    dataset.verify_img_format(progress=False)
+
+        self.assertEqual(error.call_args.args[0].splitlines()[1:], expected)
 
     def test_base_annotations(self):
         dataset = self.PROJECT.dataset()
